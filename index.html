@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Utrufas</title>
+    <style>
+        /* CONFIGURAÇÃO GERAL PARA CELULAR */
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f9f9f9;
+            padding: 15px;
+            margin: 0;
+        }
+
+        h1, h2 {
+            text-align: center;
+            color: #5c3a21; /* Cor de chocolate */
+        }
+
+        .bloco {
+            background: white;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+
+        /* CORES DO RESUMO FINANCEIRO */
+        .verde { color: #2e7d32; font-weight: bold; }
+        .vermelho { color: #c62828; font-weight: bold; }
+        .amarelo { color: #f9a825; font-weight: bold; background-color: #333; padding: 2px 6px; border-radius: 4px; }
+
+        /* FORMULÁRIO */
+        label {
+            display: block;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 5px;
+            box-sizing: border-box;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            font-size: 16px; /* Evita zoom automático no iPhone */
+        }
+
+        button {
+            background-color: #5c3a21;
+            color: white;
+            border: none;
+            font-weight: bold;
+            margin-top: 15px;
+        }
+
+        /* HISTÓRICO DE VENDAS */
+        .item-venda {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Utrufas</h1>
+
+    <!-- BLOCOS DE RESULTADOS -->
+    <div class="bloco">
+        <h2>Resumo de Hoje</h2>
+        <p>Valor Recebido: <span id="hoje-pago" class="verde">R$ 0,00</span></p>
+        <p>Valor a Receber: <span id="hoje-pendente" class="vermelho">R$ 0,00</span></p>
+    </div>
+
+    <div class="bloco">
+        <h2>Resumo do Mês</h2>
+        <p>Total de Vendas: <span id="mes-total">R$ 0,00</span></p>
+        <p>Total a Receber: <span id="mes-pendente" class="amarelo">R$ 0,00</span></p>
+    </div>
+
+    <!-- FORMULÁRIO DE CADASTRO -->
+    <div class="bloco">
+        <h2>Nova Venda</h2>
+        <form id="formulario">
+            <label>Nome da Trufa:</label>
+            <input type="text" id="trufa" required placeholder="Ex: Maracujá">
+
+            <label>Nome do Comprador:</label>
+            <input type="text" id="comprador" required placeholder="Ex: Maria">
+
+            <label>Data da Compra:</label>
+            <input type="date" id="data" required>
+
+            <label>Valor (R$):</label>
+            <input type="number" id="valor" step="0.01" required placeholder="0.00">
+
+            <label>Situação do Pagamento:</label>
+            <select id="status">
+                <option value="PAGO">Pago (Verde)</option>
+                <option value="PENDENTE">Não Pago (Vermelho)</option>
+            </select>
+
+            <button type="submit">Salvar Venda</button>
+        </form>
+    </div>
+
+    <!-- HISTÓRICO -->
+    <div class="bloco">
+        <h2>Histórico</h2>
+        <div id="lista-vendas"></div>
+    </div>
+
+    <!-- LÓGICA DO SISTEMA -->
+    <script>
+        // Pega as vendas salvas ou começa uma lista vazia
+        let lista = JSON.parse(localStorage.getItem('vendas_utrufas')) || [];
+
+        // Coloca a data de hoje automaticamente no campo de data
+        let hoje = new Date();
+        let dia = String(hoje.getDate()).padStart(2, '0');
+        let mes = String(hoje.getMonth() + 1).padStart(2, '0');
+        let ano = hoje.getFullYear();
+        let dataHojeString = ano + '-' + mes + '-' + dia;
+        document.getElementById('data').value = dataHojeString;
+
+        // Quando clicar em "Salvar Venda"
+        document.getElementById('formulario').addEventListener('submit', function(evento) {
+            evento.preventDefault();
+
+            // Guarda os valores digitados
+            let novaVenda = {
+                id: Date.now(),
+                trufa: document.getElementById('trufa').value,
+                comprador: document.getElementById('comprador').value,
+                data: document.getElementById('data').value,
+                valor: parseFloat(document.getElementById('valor').value),
+                status: document.getElementById('status').value
+            };
+
+            // Adiciona na lista, salva e atualiza a tela
+            lista.push(novaVenda);
+            localStorage.setItem('vendas_utrufas', JSON.stringify(lista));
+            
+            atualizarTela();
+            
+            // Limpa apenas os campos de texto e valor
+            document.getElementById('trufa').value = '';
+            document.getElementById('comprador').value = '';
+            document.getElementById('valor').value = '';
+        });
+
+        // Função para apagar uma venda
+        function apagarVenda(id) {
+            if (confirm("Quer mesmo apagar essa venda?")) {
+                lista = lista.filter(venda => venda.id !== id);
+                localStorage.setItem('vendas_utrufas', JSON.stringify(lista));
+                atualizarTela();
+            }
+        }
+
+        // Faz as contas e desenha o histórico na tela
+        function atualizarTela() {
+            let totalHojePago = 0;
+            let totalHojePendente = 0;
+            let totalMesVendas = 0;
+            let totalMesPendente = 0;
+
+            let htmlHistorico = '';
+
+            // Passa de venda em venda calculando e criando o texto do histórico
+            lista.forEach(venda => {
+                // Divide a data para descobrir ano e mês
+                let partes = venda.data.split('-');
+                let vendaAno = partes[0];
+                let vendaMes = partes[1];
+
+                // Contas de Hoje
+                if (venda.data === dataHojeString) {
+                    if (venda.status === 'PAGO') {
+                        totalHojePago += venda.valor;
+                    } else {
+                        totalHojePendente += venda.valor;
+                    }
+                }
+
+                // Contas do Mês Vigente
+                if (vendaAno == ano && vendaMes == mes) {
+                    totalMesVendas += venda.valor;
+                    if (venda.status === 'PENDENTE') {
+                        totalMesPendente += venda.valor;
+                    }
+                }
+
+                // Cria o texto do histórico para esta venda
+                let corTexto = venda.status === 'PAGO' ? 'verde' : 'vermelho';
+                let statusTexto = venda.status === 'PAGO' ? 'Pago' : 'Não Pago';
+
+                htmlHistorico += `
+                    <div class="item-venda">
+                        <p><strong>${venda.trufa}</strong> - R$ ${venda.valor.toFixed(2)}</p>
+                        <p>Cliente: ${venda.comprador} | Data: ${partes[2]}/${partes[1]}/${partes[0]}</p>
+                        <p>Status: <span class="${corTexto}">${statusTexto}</span></p>
+                        <button onclick="apagarVenda(${venda.id})" style="background-color:#c62828; padding:5px; margin-top:5px; font-size:12px; width:auto;">Apagar</button>
+                    </div>
+                    <hr>`;
+            });
+
+            // Coloca os valores calculados na tela
+            document.getElementById('hoje-pago').innerText = 'R$ ' + totalHojePago.toFixed(2);
+            document.getElementById('hoje-pendente').innerText = 'R$ ' + totalHojePendente.toFixed(2);
+            document.getElementById('mes-total').innerText = 'R$ ' + totalMesVendas.toFixed(2);
+            document.getElementById('mes-pendente').innerText = 'R$ ' + totalMesPendente.toFixed(2);
+
+            // Coloca o histórico na tela
+            document.getElementById('lista-vendas').innerHTML = htmlHistorico || '<p>Nenhuma venda cadastrada.</p>';
+        }
+
+        // Roda automático ao abrir o programa para carregar o que já estava salvo
+        atualizarTela();
+    </script>
+</body>
+</html>
